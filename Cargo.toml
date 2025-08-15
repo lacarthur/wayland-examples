@@ -1,0 +1,11 @@
+[package]
+name = "wayland_exo"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+env_logger = "0.11.8"
+log = "0.4.27"
+rustix = { version = "1.0.8", features = ["mm", "shm"] }
+wayland-client = "0.31.11"
+wayland-protocols = { version = "0.32.9", features = ["client"] }
