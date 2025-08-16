@@ -1,13 +1,33 @@
-use std::{collections::HashMap, ffi::c_void, fmt::Debug, os::fd::{AsFd, OwnedFd}, ptr::null_mut, slice::from_raw_parts_mut};
+use std::{
+    collections::HashMap,
+    ffi::c_void,
+    fmt::Debug,
+    os::fd::{AsFd, OwnedFd},
+    ptr::null_mut,
+    slice::from_raw_parts_mut,
+};
 
-use rustix::{fs::{ftruncate, Mode}, mm::{mmap, mremap, MapFlags, MremapFlags, ProtFlags}, shm};
-use wayland_client::{backend::ObjectId, protocol::{wl_buffer, wl_shm::{self, Format}, wl_shm_pool}, Dispatch, Proxy, QueueHandle};
+use rustix::{
+    fs::{Mode, ftruncate},
+    mm::{MapFlags, MremapFlags, ProtFlags, mmap, mremap},
+    shm,
+};
+use wayland_client::{
+    Dispatch, Proxy, QueueHandle,
+    backend::ObjectId,
+    protocol::{
+        wl_buffer,
+        wl_shm::{self, Format},
+        wl_shm_pool,
+    },
+};
 
 use crate::BufferInfo;
 
 use log::debug;
 
 const SHM_PATH: &str = "/wayland_example_shm";
+const MIN_POOL_SIZE: usize = 300 * 800;
 
 pub struct Allocator {
     proxy: wl_shm_pool::WlShmPool,
@@ -27,7 +47,10 @@ pub struct Allocator {
 
 impl Debug for Allocator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Allocator").field("size", &self.size).field("blocks", &self.blocks).finish()
+        f.debug_struct("Allocator")
+            .field("size", &self.size)
+            .field("blocks", &self.blocks)
+            .finish()
     }
 }
 
@@ -38,32 +61,37 @@ impl Drop for Allocator {
 }
 
 impl Allocator {
-    pub fn new<State: Dispatch<wl_shm_pool::WlShmPool, ()> +'static>(size: usize, shm: wl_shm::WlShm, qh: &QueueHandle<State>) -> Allocator {
+    pub fn new<State: Dispatch<wl_shm_pool::WlShmPool, ()> + 'static>(
+        size: usize,
+        shm: wl_shm::WlShm,
+        qh: &QueueHandle<State>,
+    ) -> Allocator {
         let fd = shm::open(
-            SHM_PATH, 
+            SHM_PATH,
             shm::OFlags::CREATE | shm::OFlags::EXCL | shm::OFlags::RDWR,
-            Mode::RUSR | Mode::WUSR
-        ).unwrap();
+            Mode::RUSR | Mode::WUSR,
+        )
+        .unwrap();
+
+        // if we tried allocating a shared memory object with size zero, for instance, mmap would
+        // give an error
+        let size = std::cmp::max(size, MIN_POOL_SIZE);
 
         ftruncate(&fd, size as u64).unwrap();
 
         let ptr = unsafe {
             mmap(
                 null_mut(),
-                size, 
+                size,
                 ProtFlags::READ | ProtFlags::WRITE,
                 MapFlags::SHARED,
                 &fd,
-                0
-            ).unwrap()
+                0,
+            )
+            .unwrap()
         };
 
-        let pool = shm.create_pool(
-            fd.as_fd(), 
-            size as i32, 
-            qh, 
-            ()
-        );
+        let pool = shm.create_pool(fd.as_fd(), size as i32, qh, ());
 
         Allocator {
             proxy: pool,
@@ -74,9 +102,8 @@ impl Allocator {
             allocated_buffers: HashMap::new(),
             blocks: Vec::new(),
         }
-
     }
-    
+
     fn resize(&mut self, new_size: usize) {
         debug!("Resizing allocator: new_size: {new_size}");
         debug!("Current look: {self:?}");
@@ -95,7 +122,7 @@ impl Allocator {
         debug!("New look: {self:?}");
     }
 
-    pub fn allocate_buffer<State: Dispatch<wl_buffer::WlBuffer, ()> + 'static> (
+    pub fn allocate_buffer<State: Dispatch<wl_buffer::WlBuffer, ()> + 'static>(
         &mut self,
         info: BufferInfo,
         qh: &QueueHandle<State>,
@@ -106,7 +133,7 @@ impl Allocator {
         match self.available_buffer.take() {
             Some((buffer, old_info)) if old_info == info => {
                 debug!("Reusing previously freed buffer");
-                return buffer
+                return buffer;
             }
             Some((buffer, _)) => self.free_buffer(&buffer.id()),
             None => (),
@@ -177,9 +204,10 @@ impl Allocator {
     pub fn get_buffer_data(&mut self, buf_id: &ObjectId) -> &mut [u32] {
         let (offset, info) = self.allocated_buffers.get(buf_id).unwrap();
         let size = info.height * info.width;
-        debug!("Requesting memory from address {offset} to {}", offset + size*4);
-        unsafe {
-            from_raw_parts_mut((self.address as *mut u32).add(*offset / 4), size)
-        }
+        debug!(
+            "Requesting memory from address {offset} to {}",
+            offset + size * 4
+        );
+        unsafe { from_raw_parts_mut((self.address as *mut u32).add(*offset / 4), size) }
     }
 }
