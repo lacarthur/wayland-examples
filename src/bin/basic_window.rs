@@ -1,5 +1,7 @@
 use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
+    Connection, Dispatch, Proxy, QueueHandle,
+    backend::ObjectId,
+    delegate_noop,
     protocol::{wl_buffer, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
 use wayland_exo::{BufferInfo, allocator::Allocator};
@@ -20,14 +22,16 @@ struct StateBuilder {
     state_qh: QueueHandle<State>,
 }
 
-fn draw_to_buffer(buffer_info: BufferInfo, pixels: &mut [u32]) {
-    let BufferInfo { width, height } = buffer_info;
-    for y in 0..height {
-        for x in 0..width {
-            if (x + y / 8 * 8) % 16 < 8 {
-                pixels[y * width + x] = 0xff666666;
-            } else {
-                pixels[y * width + x] = 0xffeeeeee;
+impl State {
+    fn draw_to_buffer(&mut self, buffer_id: &ObjectId) {
+        let pixels = self.allocator.get_buffer_data(buffer_id);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if (x + y / 8 * 8) % 16 < 8 {
+                    pixels[y * self.width + x] = 0xff666666;
+                } else {
+                    pixels[y * self.width + x] = 0xffeeeeee;
+                }
             }
         }
     }
@@ -88,10 +92,9 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for State {
                     height: state.height,
                     width: state.width,
                 };
-                let new_buffer = state.allocator.allocate_buffer(buffer_info.clone(), qh);
-                let pixels = state.allocator.get_buffer_data(&new_buffer.id());
+                let new_buffer = state.allocator.allocate_buffer(buffer_info, qh);
 
-                draw_to_buffer(buffer_info, pixels);
+                state.draw_to_buffer(&new_buffer.id());
                 state.base_surface.attach(Some(&new_buffer), 0, 0);
                 state.base_surface.commit();
             }
