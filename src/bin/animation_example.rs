@@ -9,14 +9,74 @@ use wayland_client::{
 use wayland_exo::{BufferInfo, allocator::Allocator};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
-const SCROLL_SPEED: f64 = 24.0;
+const SQUARE_SPEED: f64 = 300.0;
+const SQUARE_SIZE: usize = 60;
+
+const SQUARE_COLOR: u32 = 0x5560A400;
+const BACKGROUND_COLOR: u32 = 0x00000000;
+
+struct SquareState {
+    pos_x: f64,
+    pos_y: f64,
+
+    speed_x: f64,
+    speed_y: f64,
+}
+
+impl Default for SquareState {
+    fn default() -> Self {
+        Self {
+            pos_x: 0.0,
+            pos_y: 0.0,
+            speed_x: SQUARE_SPEED,
+            speed_y: SQUARE_SPEED,
+        }
+    }
+}
+
+impl SquareState {
+    fn apply_move(&mut self, delta_t: f64, width: usize, height: usize) {
+        let max_x = (width - SQUARE_SIZE) as f64;
+        let new_x = self.pos_x + (delta_t / 1000.0 * self.speed_x);
+        if new_x > max_x {
+            self.pos_x = 2.0 * max_x - new_x;
+            self.speed_x = -self.speed_x;
+        } else if new_x < 0.0 {
+            self.pos_x = -new_x;
+            self.speed_x = -self.speed_x;
+        } else {
+            self.pos_x = new_x;
+        }
+
+        let max_y = (height - SQUARE_SIZE) as f64;
+        let new_y = self.pos_y + (delta_t / 1000.0 * self.speed_y);
+        if new_y > max_y {
+            self.pos_y = 2.0 * max_y - new_y;
+            self.speed_y = -self.speed_y;
+        } else if new_y < 0.0 {
+            self.pos_y = -new_y;
+            self.speed_y = -self.speed_y;
+        } else {
+            self.pos_y = new_y;
+        }
+    }
+
+    fn contains(&self, x: usize, y: usize) -> bool {
+        let xmin = self.pos_x as usize;
+        let xmax = xmin + SQUARE_SIZE;
+        let ymin = self.pos_y as usize;
+        let ymax = ymin + SQUARE_SIZE;
+
+        xmin <= x && x <= xmax && ymin <= y && y <= ymax
+    }
+}
 
 struct State {
     running: bool,
     height: usize,
     width: usize,
     last_frame: Option<u32>,
-    offset: f64,
+    square: SquareState,
     allocator: Allocator,
     base_surface: wl_surface::WlSurface,
 }
@@ -32,13 +92,13 @@ impl State {
     fn draw_to_buffer(&mut self, buffer_id: &ObjectId) {
         let pixels = self.allocator.get_buffer_data(buffer_id);
 
-        let offset = (self.offset as usize) % 8;
         for y in 0..self.height {
             for x in 0..self.width {
-                if ((x + offset) + (y + offset) / 8 * 8) % 16 < 8 {
-                    pixels[y * self.width + x] = 0xff666666;
+                let buffer_coord = y * self.width + x;
+                if self.square.contains(x, y) {
+                    pixels[buffer_coord] = SQUARE_COLOR;
                 } else {
-                    pixels[y * self.width + x] = 0xffeeeeee;
+                    pixels[buffer_coord] = BACKGROUND_COLOR;
                 }
             }
         }
@@ -65,7 +125,7 @@ impl StateBuilder {
             height: 0,
             width: 0,
             last_frame: None,
-            offset: 0.0,
+            square: SquareState::default(),
             allocator: self.allocator.unwrap(),
             base_surface,
         }
@@ -102,7 +162,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for State {
 
             if let Some(last_frame) = state.last_frame {
                 let elapsed = (callback_data - last_frame) as f64;
-                state.offset += elapsed / 1000.0 * SCROLL_SPEED;
+                state.square.apply_move(elapsed, state.width, state.height);
             }
 
             let buffer_info = BufferInfo {

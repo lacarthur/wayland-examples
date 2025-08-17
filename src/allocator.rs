@@ -27,7 +27,7 @@ use crate::BufferInfo;
 use log::debug;
 
 const SHM_PATH: &str = "/wayland_example_shm";
-const MIN_POOL_SIZE: usize = 300 * 800;
+const MIN_POOL_SIZE: usize = 256;
 
 pub struct Allocator {
     proxy: wl_shm_pool::WlShmPool,
