@@ -6,6 +6,10 @@ edition = "2024"
 [dependencies]
 env_logger = "0.11.8"
 log = "0.4.27"
+pollster = "0.4.0"
+raw-window-handle = "0.6.2"
 rustix = { version = "1.0.8", features = ["mm", "shm"] }
+wayland-backend = { version = "0.3.11", features = ["client_system"] }
 wayland-client = "0.31.11"
 wayland-protocols = { version = "0.32.9", features = ["client"] }
+wgpu = "26.0.1"
