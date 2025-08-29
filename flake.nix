@@ -1,27 +1,27 @@
 {
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
   };
-  outputs = { self, nixpkgs, flake-utils, ...}:
-    flake-utils.lib.eachDefaultSystem(system:
-      let 
-        pkgs = import nixpkgs { inherit system; };
-      in with pkgs; rec {
-          devShell = mkShell rec {
-            packages = [
-              rustfmt
-              clippy
-              rust-analyzer
-              cargo
-              rustc
-              wayland
-              vulkan-loader
-            ];
+  outputs = { self, nixpkgs, ...}:
+    let 
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; };
+    in {
+      devShells."${system}".default = pkgs.mkShell rec {
+        packages = with pkgs; [
+          rustfmt
+          clippy
+          rust-analyzer
+          rustc
+          cargo
+        ];
 
-            buildInputs = [ pkgs.pkg-config ];
+        buildInputs = with pkgs; [ 
+          wayland 
+          vulkan-loader # for the wgpu example
+        ];
 
-            LD_LIBRARY_PATH = "${lib.makeLibraryPath [ vulkan-loader ]}";
-          };
-    });
+        LD_LIBRARY_PATH = "${pkgs.lib.makeLibraryPath buildInputs}";
+      };
+    };
 }
