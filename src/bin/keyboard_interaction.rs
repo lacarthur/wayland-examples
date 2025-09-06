@@ -7,7 +7,7 @@ use wayland_client::{
         wl_surface,
     },
 };
-use wayland_exo::{BufferInfo, allocator::Allocator};
+use wayland_examples::{BufferInfo, allocator::Allocator};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 struct State {

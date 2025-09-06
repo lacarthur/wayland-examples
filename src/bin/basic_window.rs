@@ -4,7 +4,7 @@ use wayland_client::{
     delegate_noop,
     protocol::{wl_buffer, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
 };
-use wayland_exo::{BufferInfo, allocator::Allocator};
+use wayland_examples::{BufferInfo, allocator::Allocator};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 struct State {
