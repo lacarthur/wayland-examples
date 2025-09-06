@@ -14,6 +14,7 @@
           rust-analyzer
           rustc
           cargo
+          pkg-config
         ];
 
         buildInputs = with pkgs; [ 
