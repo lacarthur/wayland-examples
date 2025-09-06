@@ -24,8 +24,6 @@ use wayland_client::{
 
 use crate::BufferInfo;
 
-use log::debug;
-
 const SHM_PATH: &str = "/wayland_example_shm";
 const MIN_POOL_SIZE: usize = 256;
 
@@ -105,8 +103,6 @@ impl Allocator {
     }
 
     fn resize(&mut self, new_size: usize) {
-        debug!("Resizing allocator: new_size: {new_size}");
-        debug!("Current look: {self:?}");
         if new_size <= self.size {
             return;
         }
@@ -119,7 +115,6 @@ impl Allocator {
         }
         self.size = new_size;
         self.proxy.resize(new_size as i32);
-        debug!("New look: {self:?}");
     }
 
     pub fn allocate_buffer<State: Dispatch<wl_buffer::WlBuffer, ()> + 'static>(
@@ -127,12 +122,8 @@ impl Allocator {
         info: BufferInfo,
         qh: &QueueHandle<State>,
     ) -> wl_buffer::WlBuffer {
-        debug!("allocating buffer with info {info:?}");
-        debug!("allocator state: {self:?}");
-
         match self.available_buffer.take() {
             Some((buffer, old_info)) if old_info == info => {
-                debug!("Reusing previously freed buffer");
                 return buffer;
             }
             Some((buffer, _)) => self.free_buffer(&buffer.id()),
@@ -183,14 +174,11 @@ impl Allocator {
         );
         self.allocated_buffers.insert(buffer.id(), (offset, info));
         self.blocks.push((offset, buffer_size));
-        debug!("buffer allocated");
-        debug!("allocator state: {self:?}");
         buffer
     }
 
     /// Remove a buffer from the allocated memory.
     fn free_buffer(&mut self, buf_id: &ObjectId) {
-        debug!("freeing buffer");
         let (offset, _) = self.allocated_buffers.remove(buf_id).unwrap();
         self.blocks.retain(|&(beg, _)| beg != offset);
     }
@@ -204,10 +192,6 @@ impl Allocator {
     pub fn get_buffer_data(&mut self, buf_id: &ObjectId) -> &mut [u32] {
         let (offset, info) = self.allocated_buffers.get(buf_id).unwrap();
         let size = info.height * info.width;
-        debug!(
-            "Requesting memory from address {offset} to {}",
-            offset + size * 4
-        );
         unsafe { from_raw_parts_mut((self.address as *mut u32).add(*offset / 4), size) }
     }
 }
