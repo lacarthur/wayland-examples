@@ -185,6 +185,9 @@ impl Allocator {
 
     /// Called when the compositor says that a buffer is no longer needed.
     pub fn buffer_released(&mut self, buffer: wl_buffer::WlBuffer) {
+        if let Some((old_buffer, _)) = self.available_buffer.take() {
+            self.free_buffer(&old_buffer.id())
+        }
         let (_, info) = self.allocated_buffers.get(&buffer.id()).unwrap();
         self.available_buffer = Some((buffer, info.clone()));
     }
